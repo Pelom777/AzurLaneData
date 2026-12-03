@@ -1,57 +1,17 @@
 {
- "version": "9.7.456",
- "updated": "2026-11-24T11:07:13Z",
- "ships": {
-  "moluotuofu": {
-   "name": "莫洛托夫",
-   "type": 2,
-   "rarity": 5,
-   "first_seen": "2026-11-24T11:07:13Z"
-  },
-  "xinuopu": {
-   "name": "锡诺普",
-   "type": 5,
-   "rarity": 5,
-   "first_seen": "2026-11-24T11:07:13Z"
-  },
-  "maliyahuanghou": {
-   "name": "玛丽亚皇后",
-   "type": 5,
-   "rarity": 4,
-   "first_seen": "2026-11-24T11:07:13Z"
-  },
-  "kaiersheng_alter": {
-   "name": "凯尔圣·META",
-   "type": 1,
-   "rarity": 4,
-   "first_seen": "2026-11-24T11:07:13Z"
-  }
- },
+ "version": "9.7.461",
+ "updated": "2026-12-03T19:01:54Z",
+ "ships": {},
  "skins": {
-  "keliaopeitela_3": {
-   "name": "清凉的祝福试炼",
-   "ship": "keliaopeitela",
-   "first_seen": "2026-11-24T11:07:13Z"
+  "daiduo_3": {
+   "name": "白羽的祈祷 ",
+   "ship": "daiduo",
+   "first_seen": "2026-12-03T19:01:54Z"
   },
-  "u556_4": {
-   "name": "小恶魔女仆的限定芭菲",
-   "ship": "u556",
-   "first_seen": "2026-11-24T11:07:13Z"
-  },
-  "moluotuofu_2": {
-   "name": "水上微醺",
-   "ship": "moluotuofu",
-   "first_seen": "2026-11-24T11:07:13Z"
-  },
-  "xinuopu_2": {
-   "name": "沉溺妄想",
-   "ship": "xinuopu",
-   "first_seen": "2026-11-24T11:07:13Z"
-  },
-  "maliyahuanghou_2": {
-   "name": "摇曳风情",
-   "ship": "maliyahuanghou",
-   "first_seen": "2026-11-24T11:07:13Z"
+  "daofeng_8": {
+   "name": "恋天使的呼唤",
+   "ship": "daofeng",
+   "first_seen": "2026-12-03T19:01:54Z"
   }
  }
 }

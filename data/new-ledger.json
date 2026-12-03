@@ -1,6 +1,6 @@
 {
- "version": "9.7.456",
- "updated": "2026-12-01T21:20:28Z",
+ "version": "9.7.461",
+ "updated": "2026-12-03T19:01:54Z",
  "baseline": false,
  "ships": {
   "22": {
@@ -7918,6 +7918,11 @@
    "ship": "daiduo",
    "first_seen": null
   },
+  "daiduo_3": {
+   "name": "白羽的祈祷 ",
+   "ship": "daiduo",
+   "first_seen": "2026-12-03T19:01:54Z"
+  },
   "daiduo_idol": {
    "name": "黛朵(μ兵装)",
    "ship": "daiduo_idol",
@@ -7972,6 +7977,11 @@
    "name": "白兔一动也不动",
    "ship": "daofeng",
    "first_seen": null
+  },
+  "daofeng_8": {
+   "name": "恋天使的呼唤",
+   "ship": "daofeng",
+   "first_seen": "2026-12-03T19:01:54Z"
   },
   "daqinghuayu": {
    "name": "大青花鱼",
