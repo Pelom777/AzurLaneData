@@ -1,6 +1,6 @@
 {
- "version": "9.7.461",
- "updated": "2026-12-04T19:12:20Z",
+ "version": "9.8.160",
+ "updated": "2026-12-10T04:21:04Z",
  "baseline": false,
  "ships": {
   "22": {
@@ -2384,6 +2384,12 @@
    "type": 1,
    "rarity": 5,
    "first_seen": null
+  },
+  "kebu_alter": {
+   "name": "可怖·META",
+   "type": 1,
+   "rarity": 5,
+   "first_seen": "2026-12-10T04:21:04Z"
   },
   "keerke": {
    "name": "科尔克",
@@ -10957,6 +10963,11 @@
    "name": "静寂，微眠，安宁之白",
    "ship": "kebu",
    "first_seen": null
+  },
+  "kebu_alter": {
+   "name": "可怖·META",
+   "ship": "kebu_alter",
+   "first_seen": "2026-12-10T04:21:04Z"
   },
   "keerke": {
    "name": "科尔克",
