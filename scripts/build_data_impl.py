@@ -194,11 +194,13 @@ def _load_prev(prev_dir, name: str) -> dict:
 
 
 def _is_stand_in(ship_id: int) -> bool:
-    """900000-999999 是敌方/替身段，和真实船共用 painting 名，必须排除。
+    """900000-900999（900xxx）是敌方/替身段，和真实船共用 painting 名，必须排除。
 
-    实测：不排除时 kelifulan 会被 900188（只有 1 个皮肤）覆盖掉 10209（9 个皮肤）。
+    注意不能扩大到 900000-999999：901xxx~907xxx 及 999xxx 是维希教廷（阵营 9）的
+    正式船段。实测：不排除 900xxx 时 kelifulan 会被 900188 干扰，而扩大到 999999
+    会把全部维希教廷船拦掉，导致新增维希船（如 kasaer / qishibaoluo）在 ship-attr 缺失。
     """
-    return 900000 <= ship_id <= 999999
+    return 900000 <= ship_id <= 900999
 
 
 def _is_research_ship(ship_id: int) -> bool:
@@ -502,10 +504,10 @@ def build_ship_attr(raw_dir: Path, prev_dir=None) -> dict:
                         而 `最终油耗` 就是满破形态的 oil_at_end ⇒ **无条件可推导**
                       · 旧仓库对 36 艘潜艇记的是 2 破形态的值（F−1），
                         套本规则会 +1：这是「取错突破形态」，不是历史人工口径
-                      · **「满破形态」不等于字面上的尾号 4**：873 组取
+                      · **「满破形态」不等于字面上的尾号 4**：常规组取
                         `max_ship_id`（组内星数最高的真实形态，实测恒为尾号 4）；
-                        24 个 9xxxxx 未实装组组内只有 stand-in id 会被排除，
-                        要退到 `base_id + 3`；3 个只有单形态的船退到 `base_id`。
+                        若某组只有 900xxx 替身 id 被排除，则退到 `base_id + 3`；
+                        只有单形态的船（如 `gin` / `kin` / `buli_super`）退到 `base_id`。
                         反过来先查 `base_id + 3` 会踩 4 艘特殊船（组内混进了
                         别组的尾号 4），详见主循环里的取值链注释。
       - `strengthen` = `ship_data_strengthen[strengthen_id].durability`，5 个值，
@@ -551,7 +553,7 @@ def build_ship_attr(raw_dir: Path, prev_dir=None) -> dict:
         ship_id = max_ship_id(stat, group_ids, group)
         row = stat.get(ship_id) if ship_id else None
         if not row:
-            # 组内找不到满破条目（24 个 9xxxxx 未实装组，组内只有 stand-in id，
+            # 组内找不到非替身满破条目（极端情况下组内只有 900xxx stand-in id，
             # 会被 max_ship_id 排除）。属性只能沿旧值，但消耗有确定来源：
             # 本体尾号 4（base_id + 3）的 oil_at_end。
             if old:
@@ -584,9 +586,9 @@ def build_ship_attr(raw_dir: Path, prev_dir=None) -> dict:
         # 消耗统一由「满破形态的 oil_at_end」推导。它是 base 里唯一有确切游戏来源的
         # 一位，所以「方案舰 / `_alter` 整段保留旧值」对它不适用，两支都要覆盖。
         #
-        # 取值链（实测 897 组全部命中，无一组落空）：
-        #   ① 组内星数最高的真实形态（max_ship_id，873 组，恒等于尾号 4）
-        #   ② 本体尾号 4 = base_id + 3（9xxxxx 未实装组用，24 组）
+        # 取值链（实测全部命中，无一组落空）：
+        #   ① 组内星数最高的真实形态（max_ship_id，恒等于尾号 4）
+        #   ② 本体尾号 4 = base_id + 3（组内无非替身形态时兜底）
         #   ③ 唯一形态 base_id（gin / kin / buli_super 这种没有突破档的，3 组）
         #   ④ 旧值；仍无则不写（写 0 会让前端把「消耗」显示成 0）
         #
