@@ -527,16 +527,22 @@ jobs:
             exit 0
           fi
           n=$(wc -l < "$f")
+          MAX_ROWS=200
           {
             echo "### 失败资源 $n 个"
             echo
             echo "| 类别 | 资源 | 包大小 | 原因 |"
             echo "|---|---|---|---|"
-            # 摘要里全列：这里不是日志，滚动条比缺失信息好。
-            while IFS=$'\t' read -r item path size reason; do
+            # GitHub Step Summary 硬上限 1024 KB；大面积失败时全量贴表会触发
+            # upload aborted，因此只展示前 200 条，完整清单留在 artifact 的 failed-*.json。
+            head -n "$MAX_ROWS" "$f" | while IFS=$'\t' read -r item path size reason; do
               echo "| $item | \`$path\` | $size B | $reason |"
-            done < "$f"
+            done
             echo
+            if [ "$n" -gt "$MAX_ROWS" ]; then
+              echo "仅展示前 $MAX_ROWS 条（共 $n 条），完整清单见各片 artifact 中的 \`failed-*.json\`。"
+              echo
+            fi
             echo "失败项不写 state，下一轮 dispatch 会自动重试。"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -565,6 +571,16 @@ jobs:
             echo "| 待上传（所有分片合计） | ${{ steps.merge.outputs.written || '-' }} |"
             echo "| dry-run | ${{ inputs.dry_run }} |"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # 放在提交 state 和摘要之后：即使有部分失败，已成功的 state 和摘要依然完整落盘，
+      # 同时不会再像 2026-12-10~17 那样 8,000+ 失败却显示绿勾。
+      - name: 失败门禁
+        run: |
+          failed="${{ steps.merge.outputs.failed || 0 }}"
+          if [ "$failed" -gt 0 ]; then
+            echo "::error::本轮有 ${failed} 个资源处理失败（详见上方摘要或各片 artifact 的 failed-*.json）"
+            exit 1
+          fi
 
   # 一次性补救（2026-10-22）：桶里已有的 *.json 是 86400 上传的，改代码只影响
   # 之后的新对象，历史对象的元数据不会自己变。所以拉下来再传回去，把头改掉。

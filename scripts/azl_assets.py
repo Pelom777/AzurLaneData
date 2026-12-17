@@ -191,18 +191,183 @@ def get_version(server: str) -> dict:
 
 # --------------------------------------------------------------------------- HTTP
 
-def http_get(url: str, retries: int = 3, timeout: int = 60) -> bytes:
+def http_get(url: str, retries: int = 3, timeout: int = 60,
+             headers: dict | None = None) -> bytes:
     last = None
+    hdrs = {**UA, **(headers or {})}
     for attempt in range(1, retries + 1):
         try:
-            req = urllib.request.Request(url, headers=UA)
+            req = urllib.request.Request(url, headers=hdrs)
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return resp.read()
+        except urllib.error.HTTPError as exc:
+            # 404 是确定性缺失（例如 9.8+ 已打包进底包 APK、未上传到热更 CDN 的资源），
+            # 重试 3 次只会白白 sleep 6 秒，直接抛给上层走 APK Range 回退。
+            if exc.code == 404:
+                raise
+            last = exc
+            if attempt < retries:
+                time.sleep(2 * attempt)
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             last = exc
             if attempt < retries:
                 time.sleep(2 * attempt)
     raise RuntimeError(f'下载失败 {url}: {last}')
+
+
+class ApkRangeReader:
+    """按需通过 HTTP Range 从官方底包 APK 提取 assets/AssetBundles/<path>.ys。
+
+    为什么需要它：
+      2026-12-10 的 9.8.3 强更底包切换 Unity SBP 重编了全量资源，但热更 CDN
+      不再托管「已内置在底包且未热更」的 ~3.8 万个 `.ys`（返回 404）。
+      真实客户端直接读本地 APK；这里利用 pkg.biligame.com 支持 206 Partial Content
+      且 `.ys` 在 ZIP 内为 STORED（未压缩）的特点：
+        · 正常热更（CDN 200）完全不初始化、零请求；
+        · 首次遇到 CDN 404 时，只拉一次 ZIP 中央目录（~4 MB）；
+        · 之后每个 404 资源仅发 1 个小体积 Range 请求并校验 size 与 md5，无需下 2 GB 整包。
+    """
+
+    APK_UA = {'User-Agent': 'Dalvik/2.1.0 (Linux; U; Android 13; Pixel 7)'}
+
+    def __init__(self, apk_url: str):
+        self.apk_url = (apk_url or '').strip()
+        self._total: int = 0
+        self._entries: dict[str, tuple[int, int, int, int, int]] | None = None
+        self._failed = False
+        self.hits = 0
+
+    def _range_get(self, start: int, end: int, timeout: int = 120) -> tuple[bytes, dict]:
+        last = None
+        hdrs = {**self.APK_UA, 'Range': f'bytes={start}-{end}'}
+        for attempt in range(1, 4):
+            try:
+                req = urllib.request.Request(self.apk_url, headers=hdrs)
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    return resp.read(), dict(resp.headers.items())
+            except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                last = exc
+                if attempt < 3:
+                    time.sleep(2 * attempt)
+        raise RuntimeError(f'APK Range 请求失败 bytes={start}-{end}: {last}')
+
+    def _load_index(self) -> bool:
+        if self._entries is not None:
+            return True
+        if self._failed or not self.apk_url:
+            return False
+        try:
+            # pkg.biligame.com 对 HEAD 返回 403，改用 GET bytes=0-0 取 Content-Range 总大小
+            _, hdrs = self._range_get(0, 0, timeout=30)
+            cr = next((v for k, v in hdrs.items() if k.lower() == 'content-range'), '')
+            if '/' not in cr:
+                raise RuntimeError(f'APK 不支持 Range（Content-Range={cr!r}）')
+            total = int(cr.rsplit('/', 1)[1])
+            self._total = total
+
+            tail_len = min(65536, total)
+            tail, _ = self._range_get(total - tail_len, total - 1, timeout=60)
+            eocd = -1
+            search_end = len(tail) - 18
+            while search_end >= 4:
+                cand = tail.rfind(b'PK\x05\x06', 0, search_end)
+                if cand < 0:
+                    break
+                comment_len = struct.unpack_from('<H', tail, cand + 20)[0]
+                if cand + 22 + comment_len == len(tail):
+                    eocd = cand
+                    break
+                search_end = cand
+            if eocd < 0:
+                raise RuntimeError('APK 尾部未找到 ZIP EOCD')
+            cd_size, cd_offset = struct.unpack_from('<II', tail, eocd + 12)
+            # ZIP64 兼容（以防未来底包超过 4 GB）
+            if cd_size == 0xFFFFFFFF or cd_offset == 0xFFFFFFFF:
+                loc = tail.rfind(b'PK\x06\x07', 0, eocd)
+                if loc < 0:
+                    raise RuntimeError('APK 为 ZIP64 但缺少 EOCD64 Locator')
+                z64_off = struct.unpack_from('<Q', tail, loc + 8)[0]
+                z64, _ = self._range_get(z64_off, z64_off + 55, timeout=60)
+                if not z64.startswith(b'PK\x06\x06'):
+                    raise RuntimeError('ZIP64 EOCD 签名异常')
+                cd_size, cd_offset = struct.unpack_from('<QQ', z64, 40)
+
+            cd, _ = self._range_get(cd_offset, cd_offset + cd_size - 1, timeout=180)
+            entries: dict[str, tuple[int, int, int, int, int]] = {}
+            pos = 0
+            limit = len(cd)
+            while pos + 46 <= limit and cd[pos:pos + 4] == b'PK\x01\x02':
+                method = struct.unpack_from('<H', cd, pos + 10)[0]
+                comp_size, uncomp_size = struct.unpack_from('<II', cd, pos + 20)
+                name_len, extra_len, comment_len = struct.unpack_from('<HHH', cd, pos + 28)
+                local_off = struct.unpack_from('<I', cd, pos + 42)[0]
+                name = cd[pos + 46:pos + 46 + name_len].decode('utf-8', 'replace')
+                if extra_len and (uncomp_size == 0xFFFFFFFF or comp_size == 0xFFFFFFFF or local_off == 0xFFFFFFFF):
+                    ex = cd[pos + 46 + name_len:pos + 46 + name_len + extra_len]
+                    ep = 0
+                    while ep + 4 <= len(ex):
+                        eid, esz = struct.unpack_from('<HH', ex, ep)
+                        ep += 4
+                        if eid == 0x0001:
+                            fp = ep
+                            if uncomp_size == 0xFFFFFFFF and fp + 8 <= ep + esz:
+                                uncomp_size = struct.unpack_from('<Q', ex, fp)[0]; fp += 8
+                            if comp_size == 0xFFFFFFFF and fp + 8 <= ep + esz:
+                                comp_size = struct.unpack_from('<Q', ex, fp)[0]; fp += 8
+                            if local_off == 0xFFFFFFFF and fp + 8 <= ep + esz:
+                                local_off = struct.unpack_from('<Q', ex, fp)[0]; fp += 8
+                            break
+                        ep += esz
+                entries[name] = (method, comp_size, uncomp_size, local_off, name_len)
+                pos += 46 + name_len + extra_len + comment_len
+            self._entries = entries
+            log(f'已加载底包 APK 索引（{len(entries)} 项，{total / 1048576:.1f} MB），用于 CDN 404 按需回退')
+            return True
+        except Exception as exc:
+            self._failed = True
+            warn(f'底包 APK 索引加载失败，无法回退 404 资源: {exc}')
+            return False
+
+    def extract(self, rel_path: str, expect_md5: str | None = None,
+                expect_size: int | None = None) -> bytes | None:
+        if not self._load_index() or self._entries is None:
+            return None
+        info = None
+        for cand in (f'assets/AssetBundles/{rel_path}.ys', f'assets/AssetBundles/{rel_path}'):
+            info = self._entries.get(cand)
+            if info is not None:
+                break
+        if info is None:
+            return None
+        method, comp_size, uncomp_size, local_off, name_len = info
+        if expect_size and uncomp_size != expect_size:
+            return None
+        # 一次 Range 同时拿下 local header（30 + name_len + extra）和主体数据
+        end = min(self._total - 1, local_off + 30 + name_len + 256 + comp_size - 1)
+        raw, _ = self._range_get(local_off, end)
+        if len(raw) < 30 or raw[:4] != b'PK\x03\x04':
+            raise RuntimeError(f'APK ZIP 本地头异常: {rel_path}')
+        l_name_len, l_extra_len = struct.unpack_from('<HH', raw, 26)
+        data_start = 30 + l_name_len + l_extra_len
+        if len(raw) < data_start + comp_size:
+            payload, _ = self._range_get(local_off + data_start,
+                                         local_off + data_start + comp_size - 1)
+        else:
+            payload = raw[data_start:data_start + comp_size]
+        if method == 0:
+            blob = payload
+        elif method == 8:
+            blob = zlib.decompress(payload, -15)
+        else:
+            raise RuntimeError(f'APK 不支持的压缩方式 {method}: {rel_path}')
+        if expect_size and len(blob) != expect_size:
+            raise RuntimeError(f'APK 大小不符 {rel_path}: 期望 {expect_size} 实际 {len(blob)}')
+        if expect_md5:
+            actual = hashlib.md5(blob).hexdigest()
+            if actual != expect_md5:
+                raise RuntimeError(f'APK MD5 不符 {rel_path}: 期望 {expect_md5} 实际 {actual}')
+        self.hits += 1
+        return blob
 
 
 def fetch_hash_list(cdn: str, raw: str) -> dict:
@@ -220,14 +385,76 @@ def fetch_hash_list(cdn: str, raw: str) -> dict:
     return res
 
 
-def download_bundle(cdn: str, md5: str, dest: Path, expect_size: int | None = None):
+def download_bundle(cdn: str, md5: str, dest: Path, expect_size: int | None = None,
+                    *, rel_path: str | None = None,
+                    apk_reader: ApkRangeReader | None = None):
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_suffix(dest.suffix + '.part')
-    tmp.write_bytes(http_get(f'{cdn}/android/resource/{md5}', timeout=180))
+    url = f'{cdn}/android/resource/{md5}'
+    try:
+        blob = http_get(url, timeout=180)
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404 and apk_reader is not None and rel_path:
+            blob = apk_reader.extract(rel_path, expect_md5=md5, expect_size=expect_size)
+            if blob is not None:
+                tmp.write_bytes(blob)
+                tmp.replace(dest)
+                return
+        raise RuntimeError(f'下载失败 {url}: {exc}') from exc
+    tmp.write_bytes(blob)
     if expect_size and tmp.stat().st_size != expect_size:
         tmp.unlink()
         raise RuntimeError(f'大小不符 {dest.name}: 期望 {expect_size}')
     tmp.replace(dest)
+
+
+def load_dependencies_manifest(az_list: dict, cdn: str, cache: Path,
+                               apk_reader: ApkRangeReader | None = None) -> dict[str, list[str]]:
+    """加载官方 dependencies 包（SBP CompatibilityAssetBundleManifest）。
+
+    9.8+ 切换到 Unity ScriptableBuildPipeline 后，bundle 内部 CAB 名不再等于
+    md5(资源路径)，旧的 path_map 反查全部失效。`dependencies` 就在 az 清单里（约 6.7 MB），
+    内含全量 bundle -> [依赖 bundle 路径] 映射，直接解析它即可准确拿到所有 _tex 依赖。
+    """
+    info = az_list.get('dependencies')
+    if not info:
+        return {}
+    bundle = cache / 'dependencies'
+    if not bundle.exists():
+        download_bundle(cdn, info['md5'], bundle, info['size'],
+                        rel_path='dependencies', apk_reader=apk_reader)
+    import UnityPy
+    env = UnityPy.load(str(bundle))
+    dep_map: dict[str, list[str]] = {}
+    for obj in env.objects:
+        if obj.type.name == 'MonoBehaviour':
+            try:
+                tt = obj.read_typetree()
+            except Exception:
+                continue
+            keys = tt.get('m_Keys')
+            vals = tt.get('m_Values')
+            if isinstance(keys, list) and isinstance(vals, list) and len(keys) == len(vals):
+                for k, v in zip(keys, vals):
+                    deps = v.get('m_Dependencies') if isinstance(v, dict) else None
+                    if isinstance(k, str) and deps:
+                        dep_map[k.lower()] = [d.lower() for d in deps if isinstance(d, str)]
+                break
+        elif obj.type.name == 'AssetBundleManifest':
+            try:
+                tt = obj.read_typetree()
+            except Exception:
+                continue
+            names = {idx: name for idx, name in (tt.get('AssetBundleNames') or [])}
+            for idx, entry in (tt.get('AssetBundleInfos') or []):
+                name = names.get(idx)
+                deps = (entry or {}).get('AssetBundleDependencies') or []
+                if isinstance(name, str) and deps:
+                    dep_map[name.lower()] = [d.lower() for d in deps if isinstance(d, str)]
+            if dep_map:
+                break
+    log(f'加载依赖清单 dependencies: {len(dep_map)} 条')
+    return dep_map
 
 
 # --------------------------------------------------------------------------- 图像工具
@@ -351,10 +578,12 @@ def paste(dst, src, x, y):
 class PaintingMerger:
     """把一个立绘的布局包 + 依赖贴图合成一张完整立绘"""
 
-    def __init__(self, layout: Path, workdir: Path, path_map: dict, cdn: str):
+    def __init__(self, layout: Path, workdir: Path, path_map: dict, cdn: str,
+                 dep_paths: list[str] | None = None):
         import UnityPy
         self.workdir = workdir
-        self.path_map = path_map      # md5(资源路径) -> 资源路径
+        self.path_map = path_map      # md5(资源路径) -> 资源路径（旧版 9.7 兜底）
+        self.dep_paths = dep_paths or []  # 官方 dependencies 清单给出的依赖路径（9.8+ SBP）
         self.cdn = cdn
         self.env = UnityPy.load(str(layout))
         self.unitypy = UnityPy
@@ -367,31 +596,40 @@ class PaintingMerger:
         self.cab = {}
         for f in self.env.files.values():
             if isinstance(f, SerializedFile):
-                self.cab[f.name] = f
+                self.cab[f.name.lower()] = f
             for k, v in getattr(f, 'files', {}).items():
                 if isinstance(v, SerializedFile):
-                    self.cab[k] = v
+                    self.cab[k.lower()] = v
 
     def _load_deps(self):
-        from UnityPy.files.SerializedFile import SerializedFile
-        for ext in self.layout_file.externals:
-            cab = ext.name
-            if not cab.lower().startswith('cab-'):
-                continue
-            rel = self.path_map.get(cab[4:].lower())
-            if not rel:
+        loaded: set[str] = set()
+        for rel in self.dep_paths:
+            if rel in loaded:
                 continue
             cand = self.workdir / rel
             if not cand.exists():
                 continue
             self.env.load([str(cand)])
+            loaded.add(rel)
+        for ext in self.layout_file.externals:
+            cab = ext.name
+            if not cab.lower().startswith('cab-'):
+                continue
+            rel = self.path_map.get(cab[4:].lower())
+            if not rel or rel in loaded:
+                continue
+            cand = self.workdir / rel
+            if not cand.exists():
+                continue
+            self.env.load([str(cand)])
+            loaded.add(rel)
         self._index()
 
     def _reader(self, pptr):
         if not pptr or not pptr.get('m_PathID'):
             return None
         fid = pptr.get('m_FileID', 0)
-        sf = self.layout_file if fid == 0 else self.cab.get(self.layout_file.externals[fid - 1].name)
+        sf = self.layout_file if fid == 0 else self.cab.get(self.layout_file.externals[fid - 1].name.lower())
         if sf is None:
             return None
         return sf.objects.get(pptr['m_PathID'])
@@ -668,7 +906,8 @@ def export_spine_bundle(bundle: Path, out_root: Path,
 
 def export_painting(bundle: Path, cache: Path, path_map: dict, cdn: str,
                     public: Path, name: str, face_bundle: Path | None = None,
-                    out_dir: str | None = None) -> dict:
+                    out_dir: str | None = None,
+                    dep_paths: list[str] | None = None) -> dict:
     """立绘 → public/painting/<name>/{json, png, obj}（格式与站点仓库逐项对齐）。
 
     `<name>_ex` 是改造版（同人改造/换装），游戏里是**独立资源包**，包内基底层
@@ -682,7 +921,7 @@ def export_painting(bundle: Path, cache: Path, path_map: dict, cdn: str,
     兜底：万一下次真不一致，还原本体文件并告警，而不是静默改掉本体。
     """
     import painting_site as P
-    merger = PaintingMerger(bundle, cache, path_map, cdn)
+    merger = PaintingMerger(bundle, cache, path_map, cdn, dep_paths=dep_paths)
     base_key = name[:-3] if name.endswith('_ex') else name
     exporter = P.PaintingExporter(merger, name, base_key)
     exporter.collect()
@@ -788,6 +1027,8 @@ def main() -> int:
 
     version = get_version(server)
     apk = version['apk_url']
+    apk_reader = ApkRangeReader(apk) if apk and not args.plan else None
+    dep_manifest: dict[str, list[str]] | None = None
     log(f'版本 {server}: ' + ', '.join(f'{k}={v["version"]}' for k, v in version['versions'].items()))
 
     lists: dict[str, dict] = {}
@@ -970,16 +1211,26 @@ def main() -> int:
 
             try:
                 if not cached.exists() or args.force:
-                    download_bundle(cdn, info['md5'], cached, info['size'])
-                    if item == 'painting':
-                        for dep in self_deps(cached, path_map):
-                            dep_info = mapping.get(dep)
-                            if not dep_info:
-                                continue
-                            dep_file = cache / dep
-                            if not dep_file.exists():
-                                download_bundle(cdn, dep_info['md5'], dep_file,
-                                                dep_info['size'])
+                    download_bundle(cdn, info['md5'], cached, info['size'],
+                                    rel_path=path, apk_reader=apk_reader)
+                dep_paths: list[str] = []
+                if item == 'painting':
+                    if dep_manifest is None:
+                        dep_manifest = load_dependencies_manifest(
+                            get_list('az'), cdn, cache, apk_reader)
+                    dep_paths = [d for d in dep_manifest.get(path.lower(), [])
+                                 if d in mapping]
+                    if not dep_paths:
+                        dep_paths = self_deps(cached, path_map)
+                    for dep in dep_paths:
+                        dep_info = mapping.get(dep)
+                        if not dep_info:
+                            continue
+                        dep_file = cache / dep
+                        if not dep_file.exists() or args.force:
+                            download_bundle(cdn, dep_info['md5'], dep_file,
+                                            dep_info['size'], rel_path=dep,
+                                            apk_reader=apk_reader)
                 if item == 'spine':
                     spine = export_spine_bundle(cached, public / 'spine', name)
                     if spine is None:
@@ -995,10 +1246,12 @@ def main() -> int:
                         face_bundle = cache / face_path
                         if not face_bundle.exists() or args.force:
                             download_bundle(cdn, face_info['md5'], face_bundle,
-                                            face_info['size'])
+                                            face_info['size'], rel_path=face_path,
+                                            apk_reader=apk_reader)
                     result = export_painting(cached, cache, path_map, cdn,
                                              public, name, face_bundle,
-                                             out_dir=scope_name if is_ex else None)
+                                             out_dir=scope_name if is_ex else None,
+                                             dep_paths=dep_paths)
                     files = result['files']
                     if result['skipped']:
                         log(f'  {name}: 跳过图层 {result["skipped"]}')
@@ -1088,6 +1341,8 @@ def main() -> int:
         + (f', 他片 {report["other_shard"]}' if shard_n > 1 else ''))
     if report['seeded']:
         log(f'  其中 {report["seeded"]} 个是状态播种（产物已在磁盘，只补 state 记录）')
+    if apk_reader and apk_reader.hits:
+        log(f'  其中 {apk_reader.hits} 个包经 CDN 404 回退从底包 APK Range 提取')
     append_summary(
         '### 资源提取\n'
         f'- 版本：`{server}` `{version["versions"].get("az", {}).get("version")}`'
