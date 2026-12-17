@@ -1,13 +1,94 @@
 {
- "version": "9.8.160",
- "updated": "2026-12-10T04:21:04Z",
+ "version": "9.8.166",
+ "updated": "2026-12-17T12:52:40Z",
  "ships": {
-  "kebu_alter": {
-   "name": "可怖·META",
+  "kongxiang": {
+   "name": "空想",
    "type": 1,
+   "rarity": 6,
+   "first_seen": "2026-12-17T12:52:40Z"
+  },
+  "qiaozhilaige": {
+   "name": "乔治·莱格",
+   "type": 2,
    "rarity": 5,
-   "first_seen": "2026-12-10T04:21:04Z"
+   "first_seen": "2026-12-17T12:52:40Z"
+  },
+  "nuomandi": {
+   "name": "诺曼底",
+   "type": 5,
+   "rarity": 6,
+   "first_seen": "2026-12-17T12:52:40Z"
+  },
+  "kasaer": {
+   "name": "卡萨尔",
+   "type": 1,
+   "rarity": 4,
+   "first_seen": "2026-12-17T12:52:40Z"
+  },
+  "qishibaoluo": {
+   "name": "骑士保罗",
+   "type": 1,
+   "rarity": 4,
+   "first_seen": "2026-12-17T12:52:40Z"
+  },
+  "kelaimengsuo_alter": {
+   "name": "克莱蒙梭·META",
+   "type": 5,
+   "rarity": 5,
+   "first_seen": "2026-12-17T12:52:40Z"
   }
  },
- "skins": {}
+ "skins": {
+  "shengluyisi_g": {
+   "name": "圣路易斯·改",
+   "ship": "shengluyisi",
+   "first_seen": "2026-12-17T12:52:40Z"
+  },
+  "yuekechengii_5": {
+   "name": "绮梦安然",
+   "ship": "yuekechengii",
+   "first_seen": "2026-12-17T12:52:40Z"
+  },
+  "aerbien_5": {
+   "name": "生涩的游戏时光",
+   "ship": "aerbien",
+   "first_seen": "2026-12-17T12:52:40Z"
+  },
+  "kongxiang_2": {
+   "name": "怦然心动！",
+   "ship": "kongxiang",
+   "first_seen": "2026-12-17T12:52:40Z"
+  },
+  "kongxiang_3": {
+   "name": "怦然心动！",
+   "ship": "kongxiang",
+   "first_seen": "2026-12-17T12:52:40Z"
+  },
+  "shengnvzhende_4": {
+   "name": "演出“魔法”练习中",
+   "ship": "shengnvzhende",
+   "first_seen": "2026-12-17T12:52:40Z"
+  },
+  "qiaozhilaige_2": {
+   "name": "失控边缘",
+   "ship": "qiaozhilaige",
+   "first_seen": "2026-12-17T12:52:40Z"
+  },
+  "nuomandi_2": {
+   "name": "今夜，由谁征服？",
+   "ship": "nuomandi",
+   "first_seen": "2026-12-17T12:52:40Z"
+  },
+  "kasaer_2": {
+   "name": "今夜，大闹一场！",
+   "ship": "kasaer",
+   "first_seen": "2026-12-17T12:52:40Z"
+  },
+  "qishibaoluo_2": {
+   "name": "吧台下，避难中——",
+   "ship": "qishibaoluo",
+   "first_seen": "2026-12-17T12:52:40Z"
+  }
+ }
 }

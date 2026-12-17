@@ -1,6 +1,6 @@
 {
- "version": "9.8.160",
- "updated": "2026-12-14T15:47:36Z",
+ "version": "9.8.166",
+ "updated": "2026-12-17T12:52:40Z",
  "baseline": false,
  "ships": {
   "22": {
@@ -2361,6 +2361,12 @@
    "rarity": 3,
    "first_seen": null
   },
+  "kasaer": {
+   "name": "卡萨尔",
+   "type": 1,
+   "rarity": 4,
+   "first_seen": "2026-12-17T12:52:40Z"
+  },
   "kashan": {
    "name": "喀山",
    "type": 5,
@@ -2402,6 +2408,12 @@
    "type": 5,
    "rarity": 5,
    "first_seen": null
+  },
+  "kelaimengsuo_alter": {
+   "name": "克莱蒙梭·META",
+   "type": 5,
+   "rarity": 5,
+   "first_seen": "2026-12-17T12:52:40Z"
   },
   "kelaite": {
    "name": "柯莱特",
@@ -2522,6 +2534,12 @@
    "type": 13,
    "rarity": 4,
    "first_seen": null
+  },
+  "kongxiang": {
+   "name": "空想",
+   "type": 1,
+   "rarity": 6,
+   "first_seen": "2026-12-17T12:52:40Z"
   },
   "kuangsan": {
    "name": "时崎狂三",
@@ -3351,6 +3369,12 @@
    "rarity": 3,
    "first_seen": null
   },
+  "nuomandi": {
+   "name": "诺曼底",
+   "type": 5,
+   "rarity": 6,
+   "first_seen": "2026-12-17T12:52:40Z"
+  },
   "nvjiang": {
    "name": "女将",
    "type": 1,
@@ -3525,6 +3549,12 @@
    "rarity": 5,
    "first_seen": null
   },
+  "qiaozhilaige": {
+   "name": "乔治·莱格",
+   "type": 2,
+   "rarity": 5,
+   "first_seen": "2026-12-17T12:52:40Z"
+  },
   "qiaozhiwushi": {
    "name": "英王乔治五世",
    "type": 5,
@@ -3596,6 +3626,12 @@
    "type": 2,
    "rarity": 5,
    "first_seen": null
+  },
+  "qishibaoluo": {
+   "name": "骑士保罗",
+   "type": 1,
+   "rarity": 4,
+   "first_seen": "2026-12-17T12:52:40Z"
   },
   "qiubite": {
    "name": "丘比特",
@@ -5583,6 +5619,11 @@
    "name": "晨光里的事故",
    "ship": "aerbien",
    "first_seen": null
+  },
+  "aerbien_5": {
+   "name": "生涩的游戏时光",
+   "ship": "aerbien",
+   "first_seen": "2026-12-17T12:52:40Z"
   },
   "aerfuleiduo": {
    "name": "阿尔弗雷多·奥里亚尼",
@@ -10914,6 +10955,16 @@
    "ship": "kasabulanka",
    "first_seen": null
   },
+  "kasaer": {
+   "name": "卡萨尔",
+   "ship": "kasaer",
+   "first_seen": "2026-12-17T12:52:40Z"
+  },
+  "kasaer_2": {
+   "name": "今夜，大闹一场！",
+   "ship": "kasaer",
+   "first_seen": "2026-12-17T12:52:40Z"
+  },
   "kashan": {
    "name": "喀山",
    "ship": "kashan",
@@ -10988,6 +11039,11 @@
    "name": "金日煦风",
    "ship": "kelaimengsuo",
    "first_seen": null
+  },
+  "kelaimengsuo_alter": {
+   "name": "克莱蒙梭·META",
+   "ship": "kelaimengsuo_alter",
+   "first_seen": "2026-12-17T12:52:40Z"
   },
   "kelaite": {
    "name": "柯莱特",
@@ -11218,6 +11274,21 @@
    "name": "万圣夜的恐怖",
    "ship": "kongbu",
    "first_seen": null
+  },
+  "kongxiang": {
+   "name": "空想",
+   "ship": "kongxiang",
+   "first_seen": "2026-12-17T12:52:40Z"
+  },
+  "kongxiang_2": {
+   "name": "怦然心动！",
+   "ship": "kongxiang",
+   "first_seen": "2026-12-17T12:52:40Z"
+  },
+  "kongxiang_3": {
+   "name": "怦然心动！",
+   "ship": "kongxiang",
+   "first_seen": "2026-12-17T12:52:40Z"
   },
   "kuangsan": {
    "name": "时崎狂三",
@@ -13169,6 +13240,16 @@
    "ship": "nuofuke",
    "first_seen": null
   },
+  "nuomandi": {
+   "name": "诺曼底",
+   "ship": "nuomandi",
+   "first_seen": "2026-12-17T12:52:40Z"
+  },
+  "nuomandi_2": {
+   "name": "今夜，由谁征服？",
+   "ship": "nuomandi",
+   "first_seen": "2026-12-17T12:52:40Z"
+  },
   "nvjiang": {
    "name": "女将",
    "ship": "nvjiang",
@@ -13594,6 +13675,16 @@
    "ship": "qianzao",
    "first_seen": null
   },
+  "qiaozhilaige": {
+   "name": "乔治·莱格",
+   "ship": "qiaozhilaige",
+   "first_seen": "2026-12-17T12:52:40Z"
+  },
+  "qiaozhilaige_2": {
+   "name": "失控边缘",
+   "ship": "qiaozhilaige",
+   "first_seen": "2026-12-17T12:52:40Z"
+  },
   "qiaozhiwushi": {
    "name": "英王乔治五世",
    "ship": "qiaozhiwushi",
@@ -13708,6 +13799,16 @@
    "name": "秽翼天使",
    "ship": "qisheng",
    "first_seen": "2026-10-22T05:33:43Z"
+  },
+  "qishibaoluo": {
+   "name": "骑士保罗",
+   "ship": "qishibaoluo",
+   "first_seen": "2026-12-17T12:52:40Z"
+  },
+  "qishibaoluo_2": {
+   "name": "吧台下，避难中——",
+   "ship": "qishibaoluo",
+   "first_seen": "2026-12-17T12:52:40Z"
   },
   "qiubite": {
    "name": "丘比特",
@@ -14329,6 +14430,11 @@
    "ship": "shengluyisi",
    "first_seen": null
   },
+  "shengluyisi_g": {
+   "name": "圣路易斯·改",
+   "ship": "shengluyisi",
+   "first_seen": "2026-12-17T12:52:40Z"
+  },
   "shengmading": {
    "name": "圣马丁号",
    "ship": "shengmading",
@@ -14353,6 +14459,11 @@
    "name": "灯火佳期，江河共许",
    "ship": "shengnvzhende",
    "first_seen": null
+  },
+  "shengnvzhende_4": {
+   "name": "演出“魔法”练习中",
+   "ship": "shengnvzhende",
+   "first_seen": "2026-12-17T12:52:40Z"
   },
   "shengtafei": {
    "name": "圣塔菲",
@@ -17308,6 +17419,11 @@
    "name": "交错的温柔时光",
    "ship": "yuekechengii",
    "first_seen": null
+  },
+  "yuekechengii_5": {
+   "name": "绮梦安然",
+   "ship": "yuekechengii",
+   "first_seen": "2026-12-17T12:52:40Z"
   },
   "yuekegongjue": {
    "name": "约克公爵",
