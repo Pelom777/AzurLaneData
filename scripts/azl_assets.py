@@ -851,19 +851,71 @@ def export_texture_bundle(bundle: Path, dest_dir: Path,
     return written
 
 
+def _extract_spine_text_ext(m_name: str) -> str:
+    raw = (m_name or '').strip()
+    low = raw.lower()
+    if low.endswith('.txt'):
+        raw = raw[:-4]
+    elif low.endswith('.bytes'):
+        raw = raw[:-6]
+    return Path(raw).suffix.lower()
+
+
+def _collect_spine_from_dep(dep_bundle: Path, name: str, texs: list,
+                            texts: dict[str, object]) -> None:
+    """从依赖包中补齐被 SBP 去重拆走的 spine 资源。
+
+    仅提取容器路径位于 `assets/artresource/char/<name>/` 下的资产，避免像
+    `painting/quejie_tex` 这样同时打包了立绘图集与小人贴图时误取立绘图集。
+    """
+    import UnityPy
+    dep_env = UnityPy.load(str(dep_bundle))
+    prefix = f'assets/artresource/char/{name.lower()}/'
+    containers: dict[int, str] = {}
+    for obj in dep_env.objects:
+        if obj.type.name == 'AssetBundle':
+            try:
+                ab = obj.read()
+                raw_c = getattr(ab, 'm_Container', None) or []
+                pairs = raw_c.items() if isinstance(raw_c, dict) else raw_c
+                for cpath, info in pairs:
+                    pid = getattr(getattr(info, 'asset', None), 'path_id', 0)
+                    if pid and isinstance(cpath, str):
+                        containers[pid] = cpath.lower()
+            except Exception:
+                pass
+    need_tex = not texs
+    for obj in dep_env.objects:
+        cpath = containers.get(obj.path_id) or (getattr(obj, 'container', None) or '').lower()
+        if not cpath.startswith(prefix):
+            continue
+        kind = obj.type.name
+        if kind == 'Texture2D' and need_tex:
+            texs.append(obj.read())
+        elif kind == 'TextAsset':
+            data = obj.read()
+            ext = _extract_spine_text_ext(getattr(data, 'm_Name', '') or '')
+            if ext in ('.skel', '.atlas') and ext not in texts:
+                texts[ext] = data
+
+
 def export_spine_bundle(bundle: Path, out_root: Path,
-                        name: str) -> tuple[str, list[Path]] | None:
+                        name: str,
+                        dep_files: list[Path] | None = None,
+                        quiet_missing: bool = False) -> tuple[str, list[Path]] | None:
     """Spine 小人包 → `spine/<name>/{<页>.png..., <name>.skel, <name>.atlas}`。
 
-    游戏里每船一套的小人在 `spinepainting/<皮肤名>_res`，包里是
-    若干 Texture2D（一页图集一张，实测最多 5 张 4096²）+ 两个 TextAsset
-    （`.skel` 二进制、`.atlas` 文本）。
+    游戏里每船一套的小人在 `char/<皮肤名>`，包里通常是若干 Texture2D
+    + 两个 TextAsset（`.skel` 二进制、`.atlas` 文本）。
+    9.8+ SBP 去重会把极少数共用资产拆到依赖包（如 `char/quejie` 的贴图在
+    `painting/quejie_tex`，`char/yalisangna_alter` 的三件套在
+    `spinepainting/yalisangna_alter_res`），此时通过 `dep_files` 按容器路径补齐。
 
     命名规则：
-      · 目录名与 skel/atlas 名用**去掉 `_res` 的包名**（就是站点认的皮肤名）；
+      · 目录名与 skel/atlas 名用包名（就是站点认的皮肤名）；
       · png 用**各自的贴图名**——多页图集里 atlas 正文写的页名就是它
         （`feiteliedadi_5.png` / `feiteliedadi_52.png` …），改了就对不上。
-      · TextAsset 名剥掉 `.txt`（Unity 存的是导出工具的原始文件名）。
+      · TextAsset 名剥掉 `.txt` / `.bytes`（Unity 存的是导出工具的原始文件名）。
     """
     import UnityPy
     from painting_site import save_png
@@ -877,15 +929,19 @@ def export_spine_bundle(bundle: Path, out_root: Path,
             texs.append(obj.read())
         elif kind == 'TextAsset':
             data = obj.read()
-            raw = (getattr(data, 'm_Name', '') or '').strip()
-            stem = raw[:-4] if raw.lower().endswith('.txt') else raw
-            ext = Path(stem).suffix.lower()
+            ext = _extract_spine_text_ext(getattr(data, 'm_Name', '') or '')
             if ext in ('.skel', '.atlas'):
                 texts[ext] = data
 
+    if (not texs or len(texts) < 2) and dep_files:
+        for dep in dep_files:
+            if dep.exists():
+                _collect_spine_from_dep(dep, name, texs, texts)
+
     if not texs or len(texts) < 2:
-        warn(f'{bundle.name}: 不是 spine 三件套'
-             f'（贴图 {len(texs)} 张，TextAsset {sorted(texts)}），跳过')
+        if not quiet_missing:
+            warn(f'{bundle.name}: 不是 spine 三件套'
+                 f'（贴图 {len(texs)} 张，TextAsset {sorted(texts)}），跳过')
         return None
 
     out_dir = out_root / name
@@ -1232,7 +1288,29 @@ def main() -> int:
                                             dep_info['size'], rel_path=dep,
                                             apk_reader=apk_reader)
                 if item == 'spine':
-                    spine = export_spine_bundle(cached, public / 'spine', name)
+                    spine = export_spine_bundle(cached, public / 'spine', name,
+                                                quiet_missing=True)
+                    if spine is None:
+                        # 极少数 SBP 去重把 spine 贴图/文本拆到了依赖包（az 或 painting 清单）
+                        if dep_manifest is None:
+                            dep_manifest = load_dependencies_manifest(
+                                get_list('az'), cdn, cache, apk_reader)
+                        skip_deps = {'custom_builtin', 'shader', 'spinematerials', 'spineshader'}
+                        extra_deps = [d for d in dep_manifest.get(path.lower(), [])
+                                      if d not in skip_deps]
+                        dep_files: list[Path] = []
+                        for dep in extra_deps:
+                            dep_info = mapping.get(dep) or get_list('painting').get(dep)
+                            if not dep_info:
+                                continue
+                            dep_file = cache / dep
+                            if not dep_file.exists() or args.force:
+                                download_bundle(cdn, dep_info['md5'], dep_file,
+                                                dep_info['size'], rel_path=dep,
+                                                apk_reader=apk_reader)
+                            dep_files.append(dep_file)
+                        spine = export_spine_bundle(cached, public / 'spine', name,
+                                                    dep_files=dep_files)
                     if spine is None:
                         report['failed'] += 1
                         failures.append({'path': path, 'item': item,
