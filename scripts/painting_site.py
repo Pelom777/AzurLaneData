@@ -51,6 +51,19 @@ def _vec2(value) -> list:
         return [0.0, 0.0]
 
 
+def _scale2(value) -> list:
+    """读取 m_LocalScale 的 xy；缺失时默认为 [1.0, 1.0]。"""
+    if value is None:
+        return [1.0, 1.0]
+    for ax, ay in (('x', 'y'), ('X', 'Y')):
+        if hasattr(value, ax):
+            return [float(getattr(value, ax)), float(getattr(value, ay))]
+    try:
+        return [float(value[0]), float(value[1])]
+    except Exception:
+        return [1.0, 1.0]
+
+
 def _raw_size(mono) -> list:
     raw = mono.get('mRawSpriteSize') or {}
     if isinstance(raw, dict):
@@ -74,7 +87,8 @@ def _num(value: float) -> str:
     return format(q.normalize(), 'f')
 
 
-def write_mesh_obj(path: Path, name: str, vertices, uvs) -> int:
+def write_mesh_obj(path: Path, name: str, vertices, uvs,
+                   delta_offset=(0.0, 0.0)) -> int:
     """按现有格式写 -mesh.obj，返回四边形数量。
 
     行布局（客户端靠它算索引，不能改）：
@@ -83,14 +97,19 @@ def write_mesh_obj(path: Path, name: str, vertices, uvs) -> int:
         N+1..2N      vt（每四边形 4 条，0..1 归一化）
         2N+1         g <name>-mesh_0
         其后         每四边形 2 条 f
+
+    delta_offset 是 Unity `MeshImage.delta_offset_x/y`（原始网格空间偏移，
+    9.8.166 起新批立绘常见 delta_offset_y=1.0）：直接叠加到顶点上，既能自动随
+    前端 `size/rawSize` 缩放，也能覆盖前端不设 position 的基底层，保持 JSON 格式不变。
     """
     lines = [f'g {name}-mesh']
     count = len(vertices)
     if len(uvs) != count or count % 4:
         # 客户端按 4 顶点一组、i += 4 硬解，这里写歪了它不会报错，只会静默错位
         raise ValueError(f'{name}: 顶点 {count} / uv {len(uvs)}，必须相等且为 4 的倍数')
+    dx, dy = float(delta_offset[0]), float(delta_offset[1])
     for vx, vy in vertices:
-        lines.append(f'v {_num(-vx)} {_num(vy)} 0')
+        lines.append(f'v {_num(-(vx + dx))} {_num(vy + dy)} 0')
     for u, v in uvs:
         lines.append(f'vt {_num(u)} {_num(v)}')
     lines.append(f'g {name}-mesh_0')
@@ -134,6 +153,7 @@ class PaintingExporter:
         self.face_node = None
         self.face_mono = None
         self.face_world = None
+        self.face_size = None
 
     def _monos(self, go):
         for comp in go.m_Component:
@@ -147,64 +167,100 @@ class PaintingExporter:
             if 'm_Sprite' in tt:
                 yield tt
 
-    def _walk(self, trans, offset=(0.0, 0.0), root=False):
-        """遍历子树，收集图层。
+    def _walk(self, trans, parent_center=(0.0, 0.0), parent_size=(0.0, 0.0),
+              parent_pivot=(0.0, 0.0), parent_scale=(1.0, 1.0),
+              root=False, parent_is_rt=True):
+        """遍历子树，按 Unity RectTransform 规则计算各图层在根矩形中心坐标系下的等效位姿。
 
-        **必须累加父链的 anchoredPosition**，但**根的除外**。
-
-        Unity 里子节点的锚点参考点是父 rect 的中心，父节点有偏移时子节点跟着走。
-        这些立绘的 `layers` 容器常常带偏移：aersasi_2 的 `layers` 是 (361.6, 303.1)，
-        而 `face` 直接挂在根下 —— 不累加就会出现「脸对、人物错」。
-
-        验证：aersasi_2 的 rw 按局部坐标画，头落在 (2102,1065)，face 框在 (2463,763)，
-        差 (-362,+302)；累加 layers 后头落在 (2463,762)，**差 (0,-1)**。
-
-        根节点不参与：官方 stack_transform 里 prev=None 时 pos 直接被写成 [0,0]，
-        aersasi_2 的根是 (-403,0)，带上会整张左移 403。
-
-        注意：AzurLaneExtractor 的 `stack_transform` 只把 `target` 恒定传根 size/2，
-        并不累加父级偏移 —— 它在这类船上同样偏，别拿它当唯一真值。
+        所有子节点都在根矩形中心 (0, 0) 坐标系下展开：
+        - 累加父链的 `m_AnchoredPosition`、非中心 `m_AnchorMin/Max` 偏移、以及 `m_LocalScale`
+          （含 `layers` 容器自带的微小 `0.999675 / 1.000428` 缩放，及 `ougen`/`guanghui` 等
+          `face` / 子层自身的缩放）；
+        - 根节点自身的 `m_AnchoredPosition` 与 `m_LocalScale` 不计入（整图由 `mainFullScreen`
+          的 `view` / `position` 定位与缩放）；
+        - 导出到 JSON 的 `size = rectSize * worldScale`、`position = worldPivot`，使前端无需改动
+          `baseSize/2 - size*pivot + position` 即可精确对齐 Unity 渲染结果；
+        - 普通 `Transform`（如 `bisimaiz` 的 `bisimaiz_rw → layers → part/part_2`）沿用上层
+          `pivot` 原点与累计缩放继续向下遍历。
         """
         if trans.object_reader.type.name != 'RectTransform':
-            # 普通 Transform 没有 m_SizeDelta / m_Pivot / m_AnchoredPosition，
-            # 自己当不了图层 —— 但它的子树里可能有真图层，不能整棵丢掉。
-            # bisimaiz 就是这样：根 → layers → bisimaiz_rw → layers(普通 Transform)
-            #   → part / part 两个带 m_Sprite 的节点。以前在这里 return，
-            # 结果那张立绘少了 rw 图层，画面上就缺一块。
+            lpos = _vec2(getattr(trans, 'm_LocalPosition', None))
+            lscale = _scale2(getattr(trans, 'm_LocalScale', None))
+            cur_pivot = (parent_pivot[0] + lpos[0] * parent_scale[0],
+                         parent_pivot[1] + lpos[1] * parent_scale[1])
+            cur_scale = (parent_scale[0] * lscale[0], parent_scale[1] * lscale[1])
             for child in getattr(trans, 'm_Children', None) or []:
                 try:
-                    self._walk(child.read(), offset)
+                    self._walk(child.read(), parent_center, parent_size,
+                               cur_pivot, cur_scale, False, False)
                 except Exception:
                     continue
             return
         go = trans.m_GameObject.read()
         name = go.m_Name
-        try:
-            ap = trans.m_AnchoredPosition
-            world = (0.0, 0.0) if root else (offset[0] + ap.x, offset[1] + ap.y)
-        except Exception:
-            world = offset
-        if name.lower() in SKIP_NODES:
+        if not root and name.lower() in SKIP_NODES:
             return
         # 和谐版图层（shop_hx 之类）整棵子树都不要：
         # 站点从不收录，写进 json 会让前端多请求一张不该存在的图。
-        if is_censored(name):
+        if not root and is_censored(name):
             return
+
+        sdel = _vec2(getattr(trans, 'm_SizeDelta', None))
+        piv = _vec2(getattr(trans, 'm_Pivot', None))
+        apos = _vec2(getattr(trans, 'm_AnchoredPosition', None))
+        amin = _vec2(getattr(trans, 'm_AnchorMin', None))
+        amax = _vec2(getattr(trans, 'm_AnchorMax', None))
+        lscale = _scale2(getattr(trans, 'm_LocalScale', None))
+
+        if root:
+            cur_size = (sdel[0], sdel[1])
+            cur_scale = (1.0, 1.0)
+            cur_pivot = ((piv[0] - 0.5) * sdel[0], (piv[1] - 0.5) * sdel[1])
+            cur_center = (0.0, 0.0)
+            eff_size = [sdel[0], sdel[1]]
+            world = (0.0, 0.0)
+        else:
+            if parent_is_rt:
+                w = (amax[0] - amin[0]) * parent_size[0] + sdel[0]
+                h = (amax[1] - amin[1]) * parent_size[1] + sdel[1]
+                ax = (amin[0] + piv[0] * (amax[0] - amin[0])) - 0.5
+                ay = (amin[1] + piv[1] * (amax[1] - amin[1])) - 0.5
+                cur_pivot = (
+                    parent_center[0] + (ax * parent_size[0] + apos[0]) * parent_scale[0],
+                    parent_center[1] + (ay * parent_size[1] + apos[1]) * parent_scale[1],
+                )
+                cur_size = (w, h)
+            else:
+                cur_pivot = (
+                    parent_pivot[0] + apos[0] * parent_scale[0],
+                    parent_pivot[1] + apos[1] * parent_scale[1],
+                )
+                cur_size = (sdel[0], sdel[1])
+            cur_scale = (parent_scale[0] * lscale[0], parent_scale[1] * lscale[1])
+            eff_size = [cur_size[0] * cur_scale[0], cur_size[1] * cur_scale[1]]
+            cur_center = (
+                cur_pivot[0] + (0.5 - piv[0]) * eff_size[0],
+                cur_pivot[1] + (0.5 - piv[1]) * eff_size[1],
+            )
+            world = cur_pivot
+
         if name == FRAME_NODE:
             self.frame = trans
         elif name == FACE_NODE:
             self.face_node = trans
             self.face_world = world
+            self.face_size = eff_size
             for tt in self._monos(go):
                 self.face_mono = tt
                 break
         else:
             for tt in self._monos(go):
                 self.layers.append({'name': name, 'trans': trans, 'mono': tt,
-                                    'world': world})
+                                    'world': world, 'size': eff_size})
                 break
         for child in trans.m_Children:
-            self._walk(child.read(), world)
+            self._walk(child.read(), cur_center, cur_size,
+                       cur_pivot, cur_scale, False, True)
 
     def _find_frame(self):
         """mainFullScreen 常常挂在另一个 UI 根下，不在立绘根的子树里，所以全局找。"""
@@ -276,7 +332,8 @@ class PaintingExporter:
             key = base
 
         entry = {
-            'size': _vec2(layer['trans'].m_SizeDelta),
+            'size': (list(layer['size']) if layer.get('size') is not None
+                     else _vec2(layer['trans'].m_SizeDelta)),
             'pivot': _vec2(layer['trans'].m_Pivot),
             'position': self._position_of(layer),
             'rawSize': _raw_size(mono),
@@ -304,7 +361,9 @@ class PaintingExporter:
                 return None, '有 mMesh 但解析失败'
             entry['raw'] = True
         else:
-            write_mesh_obj(dest / f'{key}-mesh.obj', key, decoded[0], decoded[1])
+            delta = (float(mono.get('delta_offset_x') or 0.0),
+                     float(mono.get('delta_offset_y') or 0.0))
+            write_mesh_obj(dest / f'{key}-mesh.obj', key, decoded[0], decoded[1], delta)
             files.append(dest / f'{key}-mesh.obj')
         return (key, entry, files), None
 
@@ -334,9 +393,10 @@ class PaintingExporter:
 
         if self.face_node is not None and self.face_mono is not None and face_images:
             layout[FACE_NODE] = {
-                'size': _vec2(self.face_node.m_SizeDelta),
+                'size': (list(self.face_size) if self.face_size is not None
+                         else _vec2(self.face_node.m_SizeDelta)),
                 'pivot': _vec2(self.face_node.m_Pivot),
-                # 与图层同一套坐标：父链累加（face 通常直接挂根下，那就是它自己的值）
+                # 与图层同一套坐标：父链累加（含非中心 anchor 与父级 scale）
                 'position': ([float(self.face_world[0]), float(self.face_world[1])]
                              if getattr(self, 'face_world', None) is not None
                              else _vec2(self.face_node.m_AnchoredPosition)),
