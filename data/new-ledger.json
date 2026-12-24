@@ -1,6 +1,6 @@
 {
- "version": "9.8.166",
- "updated": "2026-12-18T16:20:18Z",
+ "version": "9.8.174",
+ "updated": "2026-12-24T03:27:29Z",
  "baseline": false,
  "ships": {
   "22": {
@@ -5690,6 +5690,16 @@
    "ship": "aersasi",
    "first_seen": null
   },
+  "aersasi_4": {
+   "name": "受缚的幻梦",
+   "ship": "aersasi",
+   "first_seen": "2026-12-24T03:27:29Z"
+  },
+  "aersasi_5": {
+   "name": "受缚的幻梦",
+   "ship": "aersasi",
+   "first_seen": "2026-12-24T03:27:29Z"
+  },
   "afuleer": {
    "name": "阿芙乐尔",
    "ship": "afuleer",
@@ -6619,6 +6629,11 @@
    "name": "暴风雨",
    "ship": "baofengyu",
    "first_seen": null
+  },
+  "baofengyu_2": {
+   "name": "兔女郎的秘密空间",
+   "ship": "baofengyu",
+   "first_seen": "2026-12-24T03:27:29Z"
   },
   "batuoluomeiao": {
    "name": "巴托洛梅奥·科莱奥尼",
@@ -8080,6 +8095,11 @@
    "ship": "dengken",
    "first_seen": null
   },
+  "dengken_2": {
+   "name": "寻觅秘密的兔女郎",
+   "ship": "dengken",
+   "first_seen": "2026-12-24T03:27:29Z"
+  },
   "dewenjun": {
    "name": "德文郡",
    "ship": "dewenjun",
@@ -8464,6 +8484,11 @@
    "name": "纯白热潮",
    "ship": "fage",
    "first_seen": null
+  },
+  "fage_3": {
+   "name": "专属特派服务",
+   "ship": "fage",
+   "first_seen": "2026-12-24T03:27:29Z"
   },
   "fanji": {
    "name": "反击",
@@ -8904,6 +8929,11 @@
    "name": "高梁",
    "ship": "gaoliang",
    "first_seen": null
+  },
+  "gaoliang_2": {
+   "name": "新巢，对饮，不眠夜",
+   "ship": "gaoliang",
+   "first_seen": "2026-12-24T03:27:29Z"
   },
   "gaoxiong": {
    "name": "高雄",
@@ -12325,6 +12355,11 @@
    "ship": "makesi",
    "first_seen": null
   },
+  "makesi_2": {
+   "name": "宝藏与守护之龙",
+   "ship": "makesi",
+   "first_seen": "2026-12-24T03:27:29Z"
+  },
   "malani": {
    "name": "马拉尼",
    "ship": "malani",
@@ -15624,6 +15659,11 @@
    "name": "瓦尔帕莱索",
    "ship": "waerpalaisuo",
    "first_seen": null
+  },
+  "waerpalaisuo_3": {
+   "name": "独享偏爱",
+   "ship": "waerpalaisuo",
+   "first_seen": "2026-12-24T03:27:29Z"
   },
   "wanpi": {
    "name": "顽皮",

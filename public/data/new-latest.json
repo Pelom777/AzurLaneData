@@ -1,94 +1,47 @@
 {
- "version": "9.8.166",
- "updated": "2026-12-17T12:52:40Z",
- "ships": {
-  "kongxiang": {
-   "name": "空想",
-   "type": 1,
-   "rarity": 6,
-   "first_seen": "2026-12-17T12:52:40Z"
-  },
-  "qiaozhilaige": {
-   "name": "乔治·莱格",
-   "type": 2,
-   "rarity": 5,
-   "first_seen": "2026-12-17T12:52:40Z"
-  },
-  "nuomandi": {
-   "name": "诺曼底",
-   "type": 5,
-   "rarity": 6,
-   "first_seen": "2026-12-17T12:52:40Z"
-  },
-  "kasaer": {
-   "name": "卡萨尔",
-   "type": 1,
-   "rarity": 4,
-   "first_seen": "2026-12-17T12:52:40Z"
-  },
-  "qishibaoluo": {
-   "name": "骑士保罗",
-   "type": 1,
-   "rarity": 4,
-   "first_seen": "2026-12-17T12:52:40Z"
-  },
-  "kelaimengsuo_alter": {
-   "name": "克莱蒙梭·META",
-   "type": 5,
-   "rarity": 5,
-   "first_seen": "2026-12-17T12:52:40Z"
-  }
- },
+ "version": "9.8.174",
+ "updated": "2026-12-24T03:27:29Z",
+ "ships": {},
  "skins": {
-  "shengluyisi_g": {
-   "name": "圣路易斯·改",
-   "ship": "shengluyisi",
-   "first_seen": "2026-12-17T12:52:40Z"
+  "fage_3": {
+   "name": "专属特派服务",
+   "ship": "fage",
+   "first_seen": "2026-12-24T03:27:29Z"
   },
-  "yuekechengii_5": {
-   "name": "绮梦安然",
-   "ship": "yuekechengii",
-   "first_seen": "2026-12-17T12:52:40Z"
+  "dengken_2": {
+   "name": "寻觅秘密的兔女郎",
+   "ship": "dengken",
+   "first_seen": "2026-12-24T03:27:29Z"
   },
-  "aerbien_5": {
-   "name": "生涩的游戏时光",
-   "ship": "aerbien",
-   "first_seen": "2026-12-17T12:52:40Z"
+  "gaoliang_2": {
+   "name": "新巢，对饮，不眠夜",
+   "ship": "gaoliang",
+   "first_seen": "2026-12-24T03:27:29Z"
   },
-  "kongxiang_2": {
-   "name": "怦然心动！",
-   "ship": "kongxiang",
-   "first_seen": "2026-12-17T12:52:40Z"
+  "makesi_2": {
+   "name": "宝藏与守护之龙",
+   "ship": "makesi",
+   "first_seen": "2026-12-24T03:27:29Z"
   },
-  "kongxiang_3": {
-   "name": "怦然心动！",
-   "ship": "kongxiang",
-   "first_seen": "2026-12-17T12:52:40Z"
+  "aersasi_4": {
+   "name": "受缚的幻梦",
+   "ship": "aersasi",
+   "first_seen": "2026-12-24T03:27:29Z"
   },
-  "shengnvzhende_4": {
-   "name": "演出“魔法”练习中",
-   "ship": "shengnvzhende",
-   "first_seen": "2026-12-17T12:52:40Z"
+  "aersasi_5": {
+   "name": "受缚的幻梦",
+   "ship": "aersasi",
+   "first_seen": "2026-12-24T03:27:29Z"
   },
-  "qiaozhilaige_2": {
-   "name": "失控边缘",
-   "ship": "qiaozhilaige",
-   "first_seen": "2026-12-17T12:52:40Z"
+  "baofengyu_2": {
+   "name": "兔女郎的秘密空间",
+   "ship": "baofengyu",
+   "first_seen": "2026-12-24T03:27:29Z"
   },
-  "nuomandi_2": {
-   "name": "今夜，由谁征服？",
-   "ship": "nuomandi",
-   "first_seen": "2026-12-17T12:52:40Z"
-  },
-  "kasaer_2": {
-   "name": "今夜，大闹一场！",
-   "ship": "kasaer",
-   "first_seen": "2026-12-17T12:52:40Z"
-  },
-  "qishibaoluo_2": {
-   "name": "吧台下，避难中——",
-   "ship": "qishibaoluo",
-   "first_seen": "2026-12-17T12:52:40Z"
+  "waerpalaisuo_3": {
+   "name": "独享偏爱",
+   "ship": "waerpalaisuo",
+   "first_seen": "2026-12-24T03:27:29Z"
   }
  }
 }
